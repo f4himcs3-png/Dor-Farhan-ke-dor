@@ -1,0 +1,33 @@
+{
+  "id": "./",
+  "name": "দৌড় ফারহান দৌড়",
+  "short_name": "ফারহান দৌড়",
+  "description": "আম্মুর তাড়া থেকে বাঁচতে ঘর থেকে বারান্দায় দৌড়াও — মজার ৩ডি বাংলা এন্ডলেস রানার!",
+  "lang": "bn",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#1e1510",
+  "background_color": "#1a1207",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+# Keep Vercel web deploys lean — exclude native Android & signing files
+android/
+*.jks
+*.keystore
+key.properties
+*.apk
+*.aab
+
+# Local build & debug artifacts
+node_modules/
+dist/
+build/
+coverage/
+*.log
+*.tsbuildinfo
+.DS_Store
+.env
+.env.local
+.env.*.local

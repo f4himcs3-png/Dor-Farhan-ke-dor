@@ -1,0 +1,6 @@
+{
+  "name": "Ghat Runner",
+  "description": "Race a young parcel courier across golden-hour riverside walkways and boat decks, dodging market stalls, hanging fishing nets, and river gaps in an original 3D endless runner.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,16 @@
+{
+  "appId": "com.dorfarhandor.game",
+  "appName": "দৌড় ফারহান দৌড়",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "android": {
+    "backgroundColor": "#1e1510",
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "backgroundColor": "#1e1510",
+      "showSpinner": false
+    }
+  }
+}
