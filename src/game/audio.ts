@@ -19,13 +19,15 @@ const VOICE_CLIP_URLS: Record<VoiceClipKey, string> = {
 };
 
 const VOICE_COOLDOWNS_MS: Record<VoiceClipKey, number> = {
-  ammu_start: 3500,
+  ammu_start: 15000,
   ammu_close: 6500,
   ammu_caught: 2500,
   farhan_start: 3500,
   farhan_stumble: 2200,
   farhan_caught: 2500,
 };
+
+const AMMU_START_CLOSE_MIN_GAP_MS = 15000;
 
 /**
  * Pure Web Audio API + Three.js PositionalAudio synthesizer for "Chase the Farhan",
@@ -60,6 +62,7 @@ export class SoundEngine {
   private voiceFailed: Partial<Record<VoiceClipKey, boolean>> = {};
   private voiceDecodeInFlight: Partial<Record<VoiceClipKey, Promise<AudioBuffer | null>>> = {};
   private voiceLastPlayedMs: Partial<Record<VoiceClipKey, number>> = {};
+  private lastAmmuStartReplayMs = -Infinity;
   private pendingVoiceTimers: number[] = [];
   private prefetchStarted = false;
   private voiceSessionId = 0;
@@ -606,6 +609,15 @@ export class SoundEngine {
       noiseQ = 1.1;
       noiseGain = 0.03;
       dur = 0.062;
+    } else if (room === 'courtyard') {
+      // Open brick & packed-earth courtyard thud-grit
+      bodyFreq = 132;
+      bodyEnd = 48;
+      bodyGain = 0.082;
+      noiseFreq = 980;
+      noiseQ = 0.95;
+      noiseGain = 0.062;
+      dur = 0.062;
     } else {
       // Veranda gritty cement / red-oxide floor slap
       bodyFreq = 175;
@@ -650,7 +662,7 @@ export class SoundEngine {
   public playAmmuSpatialFootstep(surface: RoomKind = 'living', distanceMeters = 3.0): void {
     if (this.muted || !this.ammuStepPos) return;
     const buf =
-      surface === 'bedroom'
+      surface === 'bedroom' || surface === 'courtyard'
         ? this.ammuStepBufWood
         : surface === 'veranda'
           ? this.ammuStepBufCement
@@ -937,6 +949,50 @@ export class SoundEngine {
     src.stop(now + 0.65);
   }
 
+  /** Cartoon warning chirp played 1 second before Ammu throws her sandal */
+  public playSandalWarning(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    [0, 0.16].forEach((offset, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t = now + offset;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(idx === 0 ? 740 : 980, t);
+      osc.frequency.exponentialRampToValueAtTime(idx === 0 ? 640 : 880, t + 0.09);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.16, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.13);
+    });
+  }
+
+  /** Zippy cartoon spinning-sandal throw whoosh */
+  public playSandalThrow(): void {
+    if (this.muted || !this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(420, now);
+    filter.frequency.exponentialRampToValueAtTime(1650, now + 0.12);
+    filter.frequency.exponentialRampToValueAtTime(520, now + 0.3);
+    filter.Q.value = 2.8;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.18, now + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.masterGain);
+    src.start(now, Math.random() * 0.8, 0.34);
+  }
+
   // ---------- UPLOADED BANGLA VOICE CUES + CLEAN SYNTH FALLBACKS ----------
 
   private playSynthAmmuShout(): void {
@@ -968,18 +1024,37 @@ export class SoundEngine {
   }
 
   /**
-   * Chase/run start sequence: plays ammu_start.mp3 spatially from Ammu,
-   * followed cleanly by farhan_start.mp3 so lines never clash!
+   * Chase/run start sequence: plays ammu_start ("Darao bolchi!") spatially from Ammu.
+   * Uses bundled ./assets/aistudio/ammu_start.mp3_be5faab0.wav (public/assets/audio/Ammu_start.mp3 not present).
    */
   public playChaseStart(): void {
     if (this.muted) return;
     this.stopVoices();
+    this.lastAmmuStartReplayMs = performance.now();
     this.playAmmuClip('ammu_start', {
       interrupt: true,
       bypassCooldown: true,
       volume: 1.25,
       fallback: () => this.playSynthAmmuShout(),
     });
+  }
+
+  /** Replays Ammu's "Darao bolchi!" voice when she gets close, at least 15 seconds apart */
+  public playAmmuStartWhenClose(): boolean {
+    if (this.muted) return false;
+    const now = performance.now();
+    if (now - this.lastAmmuStartReplayMs < AMMU_START_CLOSE_MIN_GAP_MS) return false;
+    if (now < this.ammuVoicePlayingUntil - 80 || now < this.farhanVoicePlayingUntil - 120) {
+      return false;
+    }
+    this.lastAmmuStartReplayMs = now;
+    this.playAmmuClip('ammu_start', {
+      interrupt: false,
+      bypassCooldown: false,
+      volume: 1.22,
+      fallback: () => this.playSynthAmmuShout(),
+    });
+    return true;
   }
 
   /** Brief start reaction for Farhan (called right after intro jump / as sprint begins) */

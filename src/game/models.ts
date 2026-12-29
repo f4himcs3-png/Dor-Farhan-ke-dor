@@ -30,6 +30,7 @@ export interface CourierRig {
   umbrella: THREE.Group;
   magnetAura: THREE.Group;
   shieldAura: THREE.Group;
+  pickleAura: THREE.Group;
   shadow: THREE.Mesh;
   shadowMat: THREE.MeshBasicMaterial;
 }
@@ -519,17 +520,35 @@ export function createCourierRig(mats: MaterialLibrary): CourierRig {
   magnetAura.add(magRing1, magRing2);
   body.add(magnetAura);
 
-  // Active Bamboo Shield Aura
+  // Active Cushion Shield Aura (embroidered throw cushions orbiting Farhan!)
   const shieldAura = new THREE.Group();
   shieldAura.position.set(0, 0.92, 0);
   shieldAura.visible = false;
-  const shRing1 = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.055, 6, 6), mats.bambooBright);
-  const shRing2 = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.055, 6, 6), mats.bambooBright);
-  shRing2.rotation.y = Math.PI / 2;
-  const shShell = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9, 1), mats.shieldAura);
-  shShell.scale.set(0.95, 1.05, 0.95);
-  shieldAura.add(shRing1, shRing2, shShell);
+  const shShell = new THREE.Mesh(new THREE.IcosahedronGeometry(0.92, 1), mats.shieldAura);
+  shShell.scale.set(0.96, 1.05, 0.96);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.16), mats.cushionFabric);
+    cushion.position.set(Math.cos(a) * 0.92, 0, Math.sin(a) * 0.92);
+    cushion.lookAt(0, 0, 0);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.08), mats.sofaCushionAlt);
+    cushion.add(trim);
+    shieldAura.add(cushion);
+  }
+  shieldAura.add(shShell);
   body.add(shieldAura);
+
+  // Active Pickle Speed Boost Aura (tangy orange speed rings!)
+  const pickleAura = new THREE.Group();
+  pickleAura.position.set(0, 0.85, 0);
+  pickleAura.visible = false;
+  const pRing1 = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.042, 6, 24), mats.pickleAura);
+  pRing1.rotation.x = Math.PI / 2;
+  const pRing2 = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.036, 6, 20), mats.bulbGlowWarm);
+  pRing2.rotation.x = Math.PI / 2 - 0.35;
+  pRing2.position.y = 0.25;
+  pickleAura.add(pRing1, pRing2);
+  body.add(pickleAura);
 
   const shadowMat = mats.contactShadow.clone();
   mats.materials.push(shadowMat);
@@ -566,6 +585,7 @@ export function createCourierRig(mats: MaterialLibrary): CourierRig {
     umbrella,
     magnetAura,
     shieldAura,
+    pickleAura,
     shadow,
     shadowMat,
   };
@@ -1001,7 +1021,157 @@ export function createObstacleMesh(kind: ObstacleKind, mats: MaterialLibrary): T
   if (kind === 'clothesline') return createClothesline(mats);
   if (kind === 'curtain') return createHangingCurtain(mats);
   if (kind === 'almirah') return createAlmirah(mats);
+  if (kind === 'cooking_pot') return createCookingPots(mats);
+  if (kind === 'chicken') return createChickenObstacle(mats);
   return createFridge(mats);
+}
+
+/** Jump obstacle (~0.88m tall): Clustered Bangladeshi cooking pots (hari/patil) */
+function createCookingPots(mats: MaterialLibrary): THREE.Group {
+  const g = new THREE.Group();
+
+  // Large clay/terracotta cooking hari in center
+  const bigPot = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), mats.potClay);
+  bigPot.scale.set(1.12, 0.85, 1.05);
+  bigPot.position.set(-0.22, 0.34, 0);
+  bigPot.castShadow = true;
+  bigPot.receiveShadow = true;
+  const bigRim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.045, 8, 18), mats.potClay);
+  bigRim.rotation.x = Math.PI / 2;
+  bigRim.position.set(-0.22, 0.64, 0);
+  const bigLid = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.08, 16), mats.potSteel);
+  bigLid.position.set(-0.22, 0.7, 0);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), mats.brass);
+  knob.position.set(-0.22, 0.78, 0);
+  g.add(bigPot, bigRim, bigLid, knob);
+
+  // Shiny steel patil next to it
+  const steelPot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.56, 16), mats.potSteel);
+  steelPot.position.set(0.48, 0.28, 0.08);
+  steelPot.castShadow = true;
+  const steelRim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.036, 8, 18), mats.potSteel);
+  steelRim.rotation.x = Math.PI / 2;
+  steelRim.position.set(0.48, 0.56, 0.08);
+  g.add(steelPot, steelRim);
+
+  // Small brass bowl in front for visual clarity
+  const brassBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.14, 0.24, 12), mats.brass);
+  brassBowl.position.set(0.14, 0.12, 0.42);
+  brassBowl.castShadow = true;
+  g.add(brassBowl);
+
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.92, 1.38), mats.contactShadow);
+  sh.rotation.x = -Math.PI / 2;
+  sh.position.y = 0.022;
+  sh.renderOrder = 1;
+  g.add(sh);
+  return g;
+}
+
+/** Jump obstacle (~0.84m tall): Cute animated village courtyard chicken */
+function createChickenObstacle(mats: MaterialLibrary): THREE.Group {
+  const g = new THREE.Group();
+  const bodyRoot = new THREE.Group();
+  bodyRoot.name = 'chickenBody';
+  g.add(bodyRoot);
+
+  // Plump white cartoon hen body
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12), mats.chickenWhite);
+  torso.scale.set(1.08, 0.92, 1.25);
+  torso.position.set(0, 0.42, 0);
+  torso.castShadow = true;
+  bodyRoot.add(torso);
+
+  // Tail tuft
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.34, 7), mats.chickenWhite);
+  tail.position.set(0, 0.58, -0.36);
+  tail.rotation.x = -0.65;
+  tail.castShadow = true;
+  bodyRoot.add(tail);
+
+  // Head & expressive beak + red comb facing player (+Z)
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), mats.chickenWhite);
+  head.position.set(0, 0.72, 0.26);
+  head.castShadow = true;
+  bodyRoot.add(head);
+
+  const comb = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), mats.chickenComb);
+  comb.scale.set(0.55, 1.15, 1.45);
+  comb.position.set(0, 0.92, 0.25);
+  bodyRoot.add(comb);
+
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.17, 6), mats.chickenBeak);
+  beak.rotation.x = Math.PI / 2;
+  beak.position.set(0, 0.7, 0.49);
+  bodyRoot.add(beak);
+
+  const wattle = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), mats.chickenComb);
+  wattle.position.set(0, 0.62, 0.43);
+  bodyRoot.add(wattle);
+
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), mats.eyeDark);
+    eye.position.set(side * 0.12, 0.75, 0.4);
+    bodyRoot.add(eye);
+
+    const wing = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), mats.chickenWhite);
+    wing.scale.set(0.45, 0.85, 1.25);
+    wing.position.set(side * 0.36, 0.44, -0.02);
+    wing.name = side < 0 ? 'wingL' : 'wingR';
+    bodyRoot.add(wing);
+
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.24, 6), mats.chickenBeak);
+    leg.position.set(side * 0.14, 0.12, 0.02);
+    g.add(leg);
+  }
+
+  // Ground shadow
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.38, 1.38), mats.contactShadow);
+  sh.rotation.x = -Math.PI / 2;
+  sh.position.y = 0.022;
+  sh.renderOrder = 1;
+  g.add(sh);
+
+  g.userData.chickenBody = bodyRoot;
+  return g;
+}
+
+/** Cartoon spinning sandal projectile thrown by Ammu */
+export function createFlyingSandalMesh(mats: MaterialLibrary): THREE.Group {
+  const g = new THREE.Group();
+  const sole = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.56, 6, 12), mats.chappalSole);
+  sole.rotation.x = Math.PI / 2;
+  sole.scale.set(1.0, 1.0, 0.32);
+  sole.castShadow = true;
+  const trim = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.032, 6, 18), mats.sofaCushionAlt);
+  trim.rotation.x = Math.PI / 2;
+  trim.scale.set(0.75, 1.48, 0.5);
+  const strap1 = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.032, 8, 14, Math.PI), mats.chappalStrap);
+  strap1.position.set(0, 0.04, -0.14);
+  strap1.scale.set(1.05, 0.72, 1.0);
+  const strap2 = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.032, 8, 14, Math.PI), mats.chappalStrap);
+  strap2.position.set(0, 0.04, 0.08);
+  strap2.scale.set(1.05, 0.72, 1.0);
+  g.add(sole, trim, strap1, strap2);
+  return g;
+}
+
+/** Bold glowing lane warning strip displayed 1 second before Ammu throws her sandal */
+export function createSandalWarningMesh(mats: MaterialLibrary): THREE.Group {
+  const g = new THREE.Group();
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 14.0), mats.sandalWarningMat);
+  strip.rotation.x = -Math.PI / 2;
+  strip.position.set(0, 0.042, -5.0);
+  strip.renderOrder = 3;
+  g.add(strip);
+
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.85, 22), mats.sandalWarningMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(0, 0.05, 0);
+  ring.renderOrder = 4;
+  g.add(ring);
+
+  return g;
 }
 
 /** Jump obstacle (~0.92m tall): Cozy Bangladeshi living room sofa with bright cushions */
@@ -1337,7 +1507,9 @@ export function createPowerUpMesh(type: PowerUpType, mats: MaterialLibrary): THR
       ? mats.bulbGlowWarm
       : type === 'magnet'
         ? mats.magnetAura
-        : mats.bambooBright,
+        : type === 'pickle'
+          ? mats.pickleAura
+          : mats.bambooBright,
   );
   g.add(halo);
 
@@ -1364,10 +1536,27 @@ export function createPowerUpMesh(type: PowerUpType, mats: MaterialLibrary): THR
     const tipR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), mats.brass);
     tipR.position.set(0.28, 0.14, 0);
     g.add(arc, tipL, tipR);
+  } else if (type === 'pickle') {
+    // Cute tangy Bangladeshi achar (pickle) glass jar with red lid
+    const jarBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.54, 14), mats.pickleJar);
+    jarBody.position.set(0, -0.04, 0);
+    jarBody.castShadow = true;
+    const jarNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.22, 0.1, 14), mats.pickleJar);
+    jarNeck.position.set(0, 0.26, 0);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.11, 14), mats.pickleLid);
+    lid.position.set(0, 0.34, 0);
+    const label = new THREE.Mesh(new THREE.CylinderGeometry(0.262, 0.268, 0.22, 14), mats.sofaCushionAlt);
+    label.position.set(0, -0.04, 0);
+    g.add(jarBody, jarNeck, lid, label);
   } else {
-    const outer = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.075, 6, 6), mats.bambooBright);
-    const inner = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), mats.shieldAura);
-    g.add(outer, inner);
+    // Embroidered cushion shield pickup
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.22), mats.cushionFabric);
+    pillow.rotation.z = Math.PI / 4;
+    pillow.castShadow = true;
+    const border = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.12), mats.sofaCushionAlt);
+    border.rotation.z = Math.PI / 4;
+    const button = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), mats.brass);
+    g.add(pillow, border, button);
   }
   return g;
 }
@@ -1480,6 +1669,8 @@ export function createRoomSegment(mats: MaterialLibrary, kind: RoomKind, seed: n
   const fans: THREE.Group[] = [];
   const sunShafts: THREE.Mesh[] = [];
 
+  const isCourtyard = kind === 'courtyard';
+
   const floorMat =
     kind === 'living'
       ? mats.floorMosaic
@@ -1489,7 +1680,9 @@ export function createRoomSegment(mats: MaterialLibrary, kind: RoomKind, seed: n
           ? mats.floorKitchen
           : kind === 'bedroom'
             ? mats.floorBedroom
-            : mats.floorVeranda;
+            : kind === 'courtyard'
+              ? mats.floorCourtyard
+              : mats.floorVeranda;
 
   const wallMat =
     kind === 'living'
@@ -1500,7 +1693,9 @@ export function createRoomSegment(mats: MaterialLibrary, kind: RoomKind, seed: n
           ? mats.wallKitchen
           : kind === 'bedroom'
             ? mats.wallBedroom
-            : mats.wallVeranda;
+            : kind === 'courtyard'
+              ? mats.wallCourtyard
+              : mats.wallVeranda;
 
   // Floor slab (top sits EXACTLY at y = 0)
   const floor = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 + 0.8, 0.3, length), floorMat);
@@ -1508,15 +1703,18 @@ export function createRoomSegment(mats: MaterialLibrary, kind: RoomKind, seed: n
   floor.receiveShadow = true;
   g.add(floor);
 
-  // Subtle ceiling slab so the scene feels truly enclosed indoors!
-  const ceil = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 + 0.8, 0.24, length), mats.ceilingWhite);
-  ceil.position.set(0, ceilH + 0.12, 0);
-  g.add(ceil);
+  if (!isCourtyard) {
+    // Subtle ceiling slab so indoor rooms feel enclosed
+    const ceil = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 + 0.8, 0.24, length), mats.ceilingWhite);
+    ceil.position.set(0, ceilH + 0.12, 0);
+    g.add(ceil);
+  }
 
-  // Left & Right side walls + baseboard + ambient occlusion strips (baked corner AO!)
+  // Left & Right side walls (low compound walls + bamboo fence in courtyard!)
+  const wallH = isCourtyard ? 1.85 : ceilH;
   for (const side of [-1, 1] as const) {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.32, ceilH, length), wallMat);
-    wall.position.set(side * (halfW + 0.16), ceilH / 2, 0);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.32, wallH, length), wallMat);
+    wall.position.set(side * (halfW + 0.16), wallH / 2, 0);
     wall.receiveShadow = true;
     g.add(wall);
 
@@ -1532,32 +1730,50 @@ export function createRoomSegment(mats: MaterialLibrary, kind: RoomKind, seed: n
     aoFloor.position.set(side * (halfW - 0.38), 0.012, 0);
     g.add(aoFloor);
 
-    // Baked AO ceiling-wall edge strip
-    const aoCeil = new THREE.Mesh(new THREE.PlaneGeometry(length, 0.56), mats.aoCeilingEdge);
-    aoCeil.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
-    aoCeil.position.set(side * (halfW - 0.03), ceilH - 0.26, 0);
-    g.add(aoCeil);
+    if (!isCourtyard) {
+      // Baked AO ceiling-wall edge strip
+      const aoCeil = new THREE.Mesh(new THREE.PlaneGeometry(length, 0.56), mats.aoCeilingEdge);
+      aoCeil.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+      aoCeil.position.set(side * (halfW - 0.03), ceilH - 0.26, 0);
+      g.add(aoCeil);
+    } else {
+      // Bamboo fence rail topping the low courtyard wall
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, length), mats.terracotta);
+      cap.position.set(side * (halfW + 0.16), wallH + 0.06, 0);
+      g.add(cap);
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, length, 6), mats.bamboo);
+      rail.rotation.x = Math.PI / 2;
+      rail.position.set(side * (halfW + 0.16), wallH + 0.72, 0);
+      g.add(rail);
+      for (let z = -7.2; z <= 7.2; z += 3.6) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.9, 6), mats.bamboo);
+        post.position.set(side * (halfW + 0.16), wallH + 0.45, z);
+        g.add(post);
+      }
+    }
   }
 
-  // Sunlit grilled windows & diagonal volumetric sunlight shafts on left or veranda right!
-  const shaftSide: -1 | 1 = kind === 'veranda' ? 1 : -1;
-  const winCount = kind === 'veranda' ? 2 : 1;
-  for (let i = 0; i < winCount; i++) {
-    const wz = winCount === 2 ? (i === 0 ? -4.2 : 4.2) : 0;
-    const win = createGrilledWindow(mats, kind === 'veranda');
-    win.position.set(shaftSide * (halfW - 0.02), kind === 'veranda' ? 2.6 : 2.95, wz);
-    win.rotation.y = shaftSide < 0 ? Math.PI / 2 : -Math.PI / 2;
-    g.add(win);
+  // Sunlit grilled windows & diagonal volumetric sunlight shafts (indoor rooms only)
+  if (!isCourtyard) {
+    const shaftSide: -1 | 1 = kind === 'veranda' ? 1 : -1;
+    const winCount = kind === 'veranda' ? 2 : 1;
+    for (let i = 0; i < winCount; i++) {
+      const wz = winCount === 2 ? (i === 0 ? -4.2 : 4.2) : 0;
+      const win = createGrilledWindow(mats, kind === 'veranda');
+      win.position.set(shaftSide * (halfW - 0.02), kind === 'veranda' ? 2.6 : 2.95, wz);
+      win.rotation.y = shaftSide < 0 ? Math.PI / 2 : -Math.PI / 2;
+      g.add(win);
 
-    // Diagonal golden sunlight shaft streaming across the floor!
-    const shaftGeo = new THREE.PlaneGeometry(kind === 'veranda' ? 4.4 : 2.8, 6.2);
-    const shaft = new THREE.Mesh(shaftGeo, mats.sunShaftMat);
-    shaft.position.set(shaftSide * 2.1, 2.05, wz);
-    shaft.rotation.z = shaftSide * 0.72;
-    shaft.rotation.y = shaftSide < 0 ? Math.PI / 2 : -Math.PI / 2;
-    shaft.renderOrder = 3;
-    g.add(shaft);
-    sunShafts.push(shaft);
+      // Diagonal golden sunlight shaft streaming across the floor!
+      const shaftGeo = new THREE.PlaneGeometry(kind === 'veranda' ? 4.4 : 2.8, 6.2);
+      const shaft = new THREE.Mesh(shaftGeo, mats.sunShaftMat);
+      shaft.position.set(shaftSide * 2.1, 2.05, wz);
+      shaft.rotation.z = shaftSide * 0.72;
+      shaft.rotation.y = shaftSide < 0 ? Math.PI / 2 : -Math.PI / 2;
+      shaft.renderOrder = 3;
+      g.add(shaft);
+      sunShafts.push(shaft);
+    }
   }
 
   // Room-specific rich storytelling props tucked safely outside playable lanes!
@@ -1645,6 +1861,21 @@ export function createRoomSegment(mats: MaterialLibrary, kind: RoomKind, seed: n
     fan.position.set(0, ceilH, 0);
     g.add(fan);
     fans.push(fan);
+  } else if (kind === 'courtyard') {
+    // Open sunlit courtyard: potted plants on both sides, leafy banana/tree canopies peeking over walls
+    for (let z = -5.5; z <= 5.5; z += 5.5) {
+      const potL = createPottedPlant(mats);
+      potL.position.set(-halfW + 0.55, 0, z);
+      const potR = createPottedPlant(mats);
+      potR.position.set(halfW - 0.55, 0, z - 1.2);
+      g.add(potL, potR);
+    }
+    for (const side of [-1, 1] as const) {
+      const treeCrown = new THREE.Mesh(new THREE.SphereGeometry(1.35, 10, 8), mats.plantLeaf);
+      treeCrown.scale.set(1.15, 0.78, 1.2);
+      treeCrown.position.set(side * (halfW + 1.1), 3.35, side < 0 ? -3.0 : 3.4);
+      g.add(treeCrown);
+    }
   } else {
     // Long Veranda: rows of terracotta potted plants + wrought-iron balcony vibes
     for (let z = -6.0; z <= 6.0; z += 4.0) {
@@ -1658,10 +1889,19 @@ export function createRoomSegment(mats: MaterialLibrary, kind: RoomKind, seed: n
     fans.push(fan);
   }
 
-  // Overhead doorway arch connecting smoothly to the next room
-  const arch = createDoorwayArch(mats, halfW, ceilH);
-  arch.position.set(0, 0, -length / 2);
-  g.add(arch);
+  if (isCourtyard) {
+    // Shorter compound gate pillars so the open courtyard sky shines clearly
+    for (const side of [-1, 1]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 2.75, 0.62), mats.terracotta);
+      pillar.position.set(side * (halfW - 0.14), 1.375, -length / 2);
+      g.add(pillar);
+    }
+  } else {
+    // Overhead doorway arch connecting smoothly to the next room
+    const arch = createDoorwayArch(mats, halfW, ceilH);
+    arch.position.set(0, 0, -length / 2);
+    g.add(arch);
+  }
 
   return {
     group: g,

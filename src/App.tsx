@@ -31,6 +31,7 @@ const INITIAL_HUD: HudSnapshot = {
   speechBubble: null,
   ammuClose: false,
   ammuDangerPct: 0,
+  sandalWarningLane: null,
   quality: 'high',
   activeQuality: 'high',
   autoQuality: true,

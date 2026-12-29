@@ -9,9 +9,11 @@ import {
   createAmmuRig,
   createCoinInstanceGeometries,
   createCourierRig,
+  createFlyingSandalMesh,
   createObstacleMesh,
   createPowerUpMesh,
   createRoomSegment,
+  createSandalWarningMesh,
   createWaterSpillMesh,
 } from './models';
 import { MaterialLibrary, createMaterialLibrary } from './textures';
@@ -123,10 +125,11 @@ const ITEM_SHADOW_COUNT = COIN_POOL_SIZE + POWERUP_POOL_SIZE;
 const CHEVRON_POOL_SIZE = 28;
 const ROOM_SEQUENCE: readonly RoomKind[] = [
   'living',
-  'dining',
   'kitchen',
-  'bedroom',
   'veranda',
+  'courtyard',
+  'dining',
+  'bedroom',
 ] as const;
 
 const _vec3 = new THREE.Vector3();
@@ -143,6 +146,7 @@ const COLOR_GOLD = new THREE.Color(0xffcf54);
 const COLOR_CRIMSON = new THREE.Color(0xe04832);
 const COLOR_DUST = new THREE.Color(0xdcc29e);
 const COLOR_BAMBOO = new THREE.Color(0x88d45f);
+const COLOR_SPICE = new THREE.Color(0xff8c2b);
 
 function detectSoftwareGl(): boolean {
   try {
@@ -223,6 +227,7 @@ export class GhatRunnerEngine {
     kitchen: [],
     bedroom: [],
     veranda: [],
+    courtyard: [],
   };
   private activeRooms: RoomSegment[] = [];
   private obstaclePools: Record<ObstacleKind, PooledObstacle[]> = {
@@ -232,6 +237,8 @@ export class GhatRunnerEngine {
     curtain: [],
     almirah: [],
     fridge: [],
+    cooking_pot: [],
+    chicken: [],
   };
   private activeObstacles: PooledObstacle[] = [];
   private spillPool: PooledSpill[] = [];
@@ -283,6 +290,7 @@ export class GhatRunnerEngine {
     parcelsTotal: 0,
     gapsTotal: 0,
     netsTotal: 0,
+    slidesTotal: 0,
     powerupsTotal: 0,
     bestRunDistance: 0,
     bestStreak: 0,
@@ -333,11 +341,23 @@ export class GhatRunnerEngine {
   private stumbleSlowTimer = 0;
   private blinkTimer = 0;
 
+  // Ammu cartoon sandal throw state
+  private sandalMesh!: THREE.Group;
+  private sandalWarningMesh!: THREE.Group;
+  private sandalState: 'idle' | 'warning' | 'flying' = 'idle';
+  private sandalLane = 1;
+  private sandalTimer = 0;
+  private sandalCooldown = 8.5;
+  private sandalZ = 3.2;
+  private sandalHitChecked = false;
+  private sandalWindupTimer = 0;
+
   // Power-ups
   private powerUpTimers: Record<PowerUpType, number> = {
     umbrella: 0,
     magnet: 0,
     shield: 0,
+    pickle: 0,
   };
   private lastPowerUpSpawnZ = 0;
   private pickupBanner: string | null = null;
@@ -515,6 +535,13 @@ export class GhatRunnerEngine {
     this.ammu = createAmmuRig(this.mats);
     this.scene.add(this.courier.root, this.courier.shadow, this.ammu.root, this.ammu.shadow);
 
+    // Ammu cartoon flying sandal & 1-second floor lane warning indicator
+    this.sandalMesh = createFlyingSandalMesh(this.mats);
+    this.sandalMesh.visible = false;
+    this.sandalWarningMesh = createSandalWarningMesh(this.mats);
+    this.sandalWarningMesh.visible = false;
+    this.scene.add(this.sandalMesh, this.sandalWarningMesh);
+
     // Optional drop-in animated ammu.glb override (keeps built-in Ammu as seamless fallback)
     this.ammuGlb = new AmmuGlbOverride(this.renderer.capabilities.getMaxAnisotropy() || 1, 1.82);
     void this.ammuGlb.tryAutoLoad(this.ammu.root, () => {
@@ -541,7 +568,16 @@ export class GhatRunnerEngine {
     }
 
     // Indoor obstacle pools
-    const kinds: ObstacleKind[] = ['sofa', 'table', 'clothesline', 'curtain', 'almirah', 'fridge'];
+    const kinds: ObstacleKind[] = [
+      'sofa',
+      'table',
+      'clothesline',
+      'curtain',
+      'almirah',
+      'fridge',
+      'cooking_pot',
+      'chicken',
+    ];
     for (const kind of kinds) {
       for (let i = 0; i < 8; i++) {
         const mesh = createObstacleMesh(kind, this.mats);
@@ -634,7 +670,7 @@ export class GhatRunnerEngine {
     this.scene.add(this.guideChevronInst);
 
     // Power-up pool
-    for (const type of ['umbrella', 'magnet', 'shield'] as PowerUpType[]) {
+    for (const type of ['umbrella', 'magnet', 'shield', 'pickle'] as PowerUpType[]) {
       for (let i = 0; i < 4; i++) {
         const mesh = createPowerUpMesh(type, this.mats);
         mesh.visible = false;
@@ -933,6 +969,7 @@ export class GhatRunnerEngine {
             parcelsTotal: Number(m.parcelsTotal) || 0,
             gapsTotal: Number(m.gapsTotal) || 0,
             netsTotal: Number(m.netsTotal) || 0,
+            slidesTotal: Number(m.slidesTotal ?? m.netsTotal) || 0,
             powerupsTotal: Number(m.powerupsTotal) || 0,
             bestRunDistance: Number(m.bestRunDistance) || 0,
             bestStreak: Number(m.bestStreak) || this.bestStreak,
@@ -958,6 +995,8 @@ export class GhatRunnerEngine {
         return this.missionStats.gapsTotal;
       case 'nets_total':
         return this.missionStats.netsTotal;
+      case 'slides_total':
+        return this.missionStats.slidesTotal;
       case 'powerups_total':
         return this.missionStats.powerupsTotal;
       case 'distance_run':
@@ -1118,6 +1157,16 @@ export class GhatRunnerEngine {
     this.powerUpTimers.umbrella = 0;
     this.powerUpTimers.magnet = 0;
     this.powerUpTimers.shield = 0;
+    this.powerUpTimers.pickle = 0;
+    this.sandalState = 'idle';
+    this.sandalLane = 1;
+    this.sandalTimer = 0;
+    this.sandalCooldown = 8.5;
+    this.sandalZ = 3.2;
+    this.sandalHitChecked = false;
+    this.sandalWindupTimer = 0;
+    if (this.sandalMesh) this.sandalMesh.visible = false;
+    if (this.sandalWarningMesh) this.sandalWarningMesh.visible = false;
     this.pickupBanner = null;
     this.pickupBannerTimer = 0;
     this.hitstopTimer = 0;
@@ -1159,6 +1208,7 @@ export class GhatRunnerEngine {
     this.courier.umbrella.visible = false;
     this.courier.magnetAura.visible = false;
     this.courier.shieldAura.visible = false;
+    this.courier.pickleAura.visible = false;
     this.courier.shadow.visible = true;
     this.courier.shadow.position.set(isTitlePreview ? -0.34 : 0, 0.03, isTitlePreview ? 0.08 : 0);
     this.courier.shadow.scale.setScalar(1);
@@ -1187,10 +1237,10 @@ export class GhatRunnerEngine {
     this.ammu.shadow.position.set(this.ammuX, 0.03, this.ammuZ);
     this.ammu.shadowMat.opacity = 0.92;
 
-    // Spawn starting Living Room -> Dining Room -> Kitchen -> Bedroom -> Veranda corridor
+    // Spawn starting Drawing Room -> Kitchen -> Veranda -> Courtyard corridor
     this.nextSpawnZ = 18;
     this.spawnRoom('living', false);
-    this.spawnRoom('dining', !isTitlePreview);
+    this.spawnRoom('kitchen', !isTitlePreview);
     while (this.nextSpawnZ > -76) {
       this.spawnNextRoom();
     }
@@ -1247,8 +1297,8 @@ export class GhatRunnerEngine {
       }
     }
 
-    if (this.roomCounter >= 2 && Math.random() < 0.36 && seg.startZ < this.lastPowerUpSpawnZ - 26) {
-      const types: PowerUpType[] = ['umbrella', 'magnet', 'shield'];
+    if (this.roomCounter >= 2 && Math.random() < 0.4 && seg.startZ < this.lastPowerUpSpawnZ - 24) {
+      const types: PowerUpType[] = ['shield', 'pickle', 'magnet', 'umbrella'];
       const chosen = types[Math.floor(Math.random() * types.length)];
       this.spawnPowerUp(chosen, this.lastSafeLane, seg.startZ - seg.length * 0.5);
       this.lastPowerUpSpawnZ = seg.startZ - seg.length * 0.5;
@@ -1286,9 +1336,22 @@ export class GhatRunnerEngine {
     const safeLane = THREE.MathUtils.clamp(prevLane + shift, 0, 2);
     this.lastSafeLane = safeLane;
 
-    const jumpKind: ObstacleKind = roomKind === 'dining' || roomKind === 'kitchen' ? 'table' : 'sofa';
-    const slideKind: ObstacleKind = roomKind === 'veranda' ? 'clothesline' : 'curtain';
-    const blockKind: ObstacleKind = roomKind === 'kitchen' || roomKind === 'dining' ? 'fridge' : 'almirah';
+    const jumpKind: ObstacleKind =
+      roomKind === 'courtyard'
+        ? Math.random() < 0.55
+          ? 'chicken'
+          : 'cooking_pot'
+        : roomKind === 'kitchen'
+          ? Math.random() < 0.65
+            ? 'cooking_pot'
+            : 'table'
+          : roomKind === 'dining'
+            ? 'table'
+            : 'sofa';
+    const slideKind: ObstacleKind =
+      roomKind === 'veranda' || roomKind === 'courtyard' ? 'clothesline' : 'curtain';
+    const blockKind: ObstacleKind =
+      roomKind === 'kitchen' || roomKind === 'dining' ? 'fridge' : 'almirah';
 
     // S-curve coin leading-line guiding the player smoothly into the new safe lane
     if (safeLane !== prevLane) {
@@ -1554,6 +1617,8 @@ export class GhatRunnerEngine {
         this.bufferTimer = 0;
         this.sound.playSlide(this.currentRoomKind());
         this.emitParticles(this.playerX, 0.12, 0.2, 8, 2.6, 1.9, 10, 0.72, COLOR_DUST);
+        this.missionStats.slidesTotal++;
+        this.checkMissions();
         if (this.tutorialStep === 2) {
           this.tutorialStep = 3;
           this.tutorialDone = true;
@@ -1572,7 +1637,9 @@ export class GhatRunnerEngine {
       this.emitParticles(x, 0.25, 0, 34, 5.2, 7.6, 20, 1.0, COLOR_WATER, COLOR_WATER_WHITE, 0.72);
     } else if (kind === 'sofa') {
       this.emitParticles(x, y + 0.85, 0, 22, 4.2, 5.5, 4.5, 1.15, COLOR_FEATHER, COLOR_GOLD, 1.15, true);
-    } else if (kind === 'fridge' || kind === 'table' || this.currentRoomKind() === 'kitchen') {
+    } else if (kind === 'chicken') {
+      this.emitParticles(x, y + 0.7, 0, 26, 4.8, 6.2, 5.0, 1.1, COLOR_FEATHER, COLOR_CRIMSON, 1.0, true);
+    } else if (kind === 'fridge' || kind === 'table' || kind === 'cooking_pot' || this.currentRoomKind() === 'kitchen') {
       this.emitParticles(x, y + 0.9, 0, 26, 4.6, 3.8, 7.5, 1.25, COLOR_FLOUR, COLOR_FEATHER, 0.95);
     } else {
       this.emitParticles(x, y + 0.8, 0, 18, 3.8, 3.4, 12, 0.85, COLOR_DUST, COLOR_GOLD, 0.6);
@@ -1591,8 +1658,14 @@ export class GhatRunnerEngine {
       this.multiplier = 1;
       this.squashY = 0.78;
       this.sound.playStumble();
+      // Replay Ammu's "Darao bolchi!" voice when she surges close (>= 15s cooldown enforced)
+      this.sound.playAmmuStartWhenClose();
       this.showPickupBanner(
-        kind === 'spill' ? 'পিছলে গেছ! আম্মু একদম কাছে!' : 'সাবধান! আম্মু একদম কাছে!',
+        kind === 'spill'
+          ? 'পিছলে গেছ! আম্মু একদম কাছে!'
+          : kind === 'chicken'
+            ? 'কক কক! সাবধান, আম্মু কাছে!'
+            : 'সাবধান! আম্মু একদম কাছে!',
       );
     } else {
       // 2nd stumble while Ammu is close -> caught!
@@ -1650,6 +1723,25 @@ export class GhatRunnerEngine {
       );
     }
     if (this.stumbleSlowTimer > 0) targetSpeed *= 0.72;
+    if (this.powerUpTimers.pickle > 0) {
+      targetSpeed += 5.2;
+      this.fovBoost = Math.max(this.fovBoost, 3.8);
+      if (Math.random() < dt * 20) {
+        this.emitParticles(
+          this.playerX,
+          this.playerY + 0.65,
+          0.3,
+          1,
+          1.4,
+          1.2,
+          4,
+          0.7,
+          COLOR_SPICE,
+          COLOR_GOLD,
+          0.35,
+        );
+      }
+    }
     this.speed = THREE.MathUtils.damp(this.speed, targetSpeed, 6, dt);
 
     if (this.ammuCloseTimer > 0) {
@@ -1680,7 +1772,7 @@ export class GhatRunnerEngine {
       }
     }
 
-    for (const key of ['umbrella', 'magnet', 'shield'] as PowerUpType[]) {
+    for (const key of ['umbrella', 'magnet', 'shield', 'pickle'] as PowerUpType[]) {
       if (this.powerUpTimers[key] > 0) {
         this.powerUpTimers[key] = Math.max(0, this.powerUpTimers[key] - dt);
       }
@@ -1688,8 +1780,10 @@ export class GhatRunnerEngine {
     this.courier.umbrella.visible = this.powerUpTimers.umbrella > 0 && !this.grounded && this.playerVy < 2.2;
     this.courier.magnetAura.visible = this.powerUpTimers.magnet > 0;
     this.courier.shieldAura.visible = this.powerUpTimers.shield > 0;
+    this.courier.pickleAura.visible = this.powerUpTimers.pickle > 0;
     if (this.courier.magnetAura.visible) this.courier.magnetAura.rotation.y += dt * 3.4;
-    if (this.courier.shieldAura.visible) this.courier.shieldAura.rotation.y -= dt * 1.8;
+    if (this.courier.shieldAura.visible) this.courier.shieldAura.rotation.y -= dt * 2.1;
+    if (this.courier.pickleAura.visible) this.courier.pickleAura.rotation.y += dt * 5.6;
 
     this.nextSpawnZ += moveZ;
     this.lastPowerUpSpawnZ += moveZ;
@@ -1796,6 +1890,18 @@ export class GhatRunnerEngine {
       const obs = this.activeObstacles[i];
       obs.z += moveZ;
       obs.mesh.position.z = obs.z;
+      if (obs.kind === 'chicken') {
+        const body = obs.mesh.userData.chickenBody as THREE.Group | undefined;
+        if (body) {
+          body.position.y = Math.abs(Math.sin(elapsed * 9.5 + obs.lane)) * 0.08;
+          body.rotation.y = Math.sin(elapsed * 4.2 + obs.lane * 2) * 0.16;
+          const wL = body.getObjectByName('wingL');
+          const wR = body.getObjectByName('wingR');
+          const flap = Math.sin(elapsed * 18) * 0.25;
+          if (wL) wL.rotation.z = flap;
+          if (wR) wR.rotation.z = -flap;
+        }
+      }
       if (obs.z > 16) {
         obs.active = false;
         obs.mesh.visible = false;
@@ -1838,12 +1944,21 @@ export class GhatRunnerEngine {
       if (pRight < ox - oHalfW || pLeft > ox + oHalfW) continue;
 
       let hit = false;
-      if (obs.kind === 'sofa' || obs.kind === 'table') hit = pBottom < 0.92 && pTop > 0.05;
-      else if (obs.kind === 'clothesline' || obs.kind === 'curtain') hit = pTop > 1.18 && pBottom < 2.6;
-      else hit = pBottom < 2.38 && pTop > 0.05;
+      if (obs.kind === 'sofa' || obs.kind === 'table' || obs.kind === 'cooking_pot' || obs.kind === 'chicken') {
+        hit = pBottom < 0.9 && pTop > 0.05;
+      } else if (obs.kind === 'clothesline' || obs.kind === 'curtain') {
+        hit = pTop > 1.18 && pBottom < 2.6;
+      } else {
+        hit = pBottom < 2.38 && pTop > 0.05;
+      }
 
       if (hit) {
-        if (this.powerUpTimers.shield > 0) {
+        if (this.powerUpTimers.pickle > 0) {
+          // Spicy pickle boost smashes harmlessly through obstacles!
+          this.shakeIntensity = Math.max(this.shakeIntensity, 0.36);
+          this.sound.playShieldBreak();
+          this.emitParticles(this.playerX, this.playerY + 1.0, 0, 20, 5.5, 4.8, 12, 1.0, COLOR_SPICE, COLOR_GOLD);
+        } else if (this.powerUpTimers.shield > 0) {
           this.powerUpTimers.shield = 0;
           this.invulnTimer = 0.9;
           this.hitstopTimer = 0.055;
@@ -1853,8 +1968,8 @@ export class GhatRunnerEngine {
           this.streakTimer = 0;
           this.multiplier = 1;
           this.sound.playShieldBreak();
-          this.emitParticles(this.playerX, this.playerY + 1.0, 0, 26, 6.0, 5.2, 16, 1.0, COLOR_BAMBOO, COLOR_GOLD);
-          this.showPickupBanner('ঢাল ধাক্কা ঠেকিয়েছে!');
+          this.emitParticles(this.playerX, this.playerY + 1.0, 0, 26, 6.0, 5.2, 16, 1.0, COLOR_FEATHER, COLOR_GOLD, 0.9, true);
+          this.showPickupBanner('কুশন ঢাল ধাক্কা ঠেকিয়েছে!');
         } else {
           this.triggerStumbleOrCatch(obs.kind, this.playerX, this.playerY, obs.kind);
         }
@@ -1889,7 +2004,19 @@ export class GhatRunnerEngine {
         Math.abs(sx - this.playerX) < 0.95
       ) {
         sp.triggered = true;
-        this.triggerStumbleOrCatch('spill', this.playerX, 0, 'spill');
+        if (this.powerUpTimers.pickle > 0) {
+          this.sound.playSplash();
+          this.triggerSplashRings(this.playerX, 0);
+          this.emitParticles(this.playerX, 0.2, 0, 18, 4.5, 5.5, 16, 0.85, COLOR_SPICE, COLOR_WATER_WHITE, 0.5);
+        } else if (this.powerUpTimers.shield > 0) {
+          this.powerUpTimers.shield = 0;
+          this.invulnTimer = 0.8;
+          this.sound.playShieldBreak();
+          this.emitParticles(this.playerX, 0.4, 0, 20, 4.8, 4.5, 12, 0.9, COLOR_FEATHER, COLOR_WATER_WHITE, 0.75, true);
+          this.showPickupBanner('কুশন ঢাল পিছল ঠেকিয়েছে!');
+        } else {
+          this.triggerStumbleOrCatch('spill', this.playerX, 0, 'spill');
+        }
       }
     }
 
@@ -2033,6 +2160,7 @@ export class GhatRunnerEngine {
     }
     this.guideChevronInst.instanceMatrix.needsUpdate = true;
 
+    this.updateSandalThrow(dt, elapsed);
     this.updateAmmuChase(dt, elapsed);
     this.updateDust(dt, elapsed, moveZ);
     this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.9);
@@ -2040,6 +2168,126 @@ export class GhatRunnerEngine {
     this.updateParticles(dt);
     this.updateSplashRings(dt);
     this.updateCamera(dt, elapsed);
+  }
+
+  private isSafeSandalLane(targetLane: number): boolean {
+    // Ensure at least one neighboring lane has no tall blocker right beside the player
+    for (const adj of [targetLane - 1, targetLane + 1]) {
+      if (adj < 0 || adj > 2) continue;
+      const blocked = this.activeObstacles.some(
+        (o) =>
+          (o.kind === 'almirah' || o.kind === 'fridge') &&
+          o.lane === adj &&
+          o.z > -8 &&
+          o.z < 2,
+      );
+      if (!blocked) return true;
+    }
+    return false;
+  }
+
+  private updateSandalThrow(dt: number, elapsed: number): void {
+    // Keep the first 30 seconds easy and sandal-free
+    if (this.runTime < GAME_CONSTANTS.EASY_WINDOW_SEC || this.stumbled) {
+      this.sandalWarningMesh.visible = false;
+      this.sandalMesh.visible = false;
+      return;
+    }
+
+    if (this.sandalWindupTimer > 0) this.sandalWindupTimer = Math.max(0, this.sandalWindupTimer - dt);
+
+    if (this.sandalState === 'idle') {
+      this.sandalCooldown -= dt;
+      if (this.sandalCooldown <= 0 && this.isSafeSandalLane(this.lane)) {
+        this.sandalState = 'warning';
+        this.sandalLane = this.lane;
+        this.sandalTimer = 1.0; // 1 full second warning before throw!
+        this.sandalHitChecked = false;
+        this.sandalWindupTimer = 1.1;
+        this.sandalWarningMesh.position.set(GAME_CONSTANTS.LANES[this.sandalLane], 0, 0);
+        this.sandalWarningMesh.visible = true;
+        this.sound.playSandalWarning();
+        // Gently pull Ammu closer so players see her cartoon windup
+        this.ammuCloseTimer = Math.max(this.ammuCloseTimer, 2.5);
+        this.emitHud();
+      }
+      return;
+    }
+
+    if (this.sandalState === 'warning') {
+      this.sandalTimer -= dt;
+      const pulse = 0.35 + Math.abs(Math.sin(elapsed * 18)) * 0.45;
+      this.mats.sandalWarningMat.opacity = pulse;
+      if (this.sandalTimer <= 0) {
+        this.sandalState = 'flying';
+        this.sandalWarningMesh.visible = false;
+        this.sandalZ = 3.2;
+        this.sandalMesh.position.set(GAME_CONSTANTS.LANES[this.sandalLane], 1.15, this.sandalZ);
+        this.sandalMesh.visible = true;
+        this.sound.playSandalThrow();
+        this.emitHud();
+      }
+      return;
+    }
+
+    // Flying cartoon spinning sandal at chest height — dodge lane OR slide underneath!
+    this.sandalZ -= 18.5 * dt;
+    this.sandalMesh.position.set(
+      GAME_CONSTANTS.LANES[this.sandalLane],
+      1.15 + Math.sin(elapsed * 20) * 0.08,
+      this.sandalZ,
+    );
+    this.sandalMesh.rotation.y += dt * 19;
+    this.sandalMesh.rotation.x += dt * 6;
+
+    if (!this.sandalHitChecked && this.sandalZ <= 0.65 && this.sandalZ >= -0.65) {
+      const sameLane = Math.abs(GAME_CONSTANTS.LANES[this.sandalLane] - this.playerX) < 0.92;
+      const playerTop =
+        this.playerY +
+        (this.slideTimer > 0
+          ? GAME_CONSTANTS.PLAYER_SLIDE_HEIGHT
+          : GAME_CONSTANTS.PLAYER_STAND_HEIGHT);
+      const hitsHeight = playerTop > 0.92 && this.playerY < 1.48;
+      if (sameLane && hitsHeight && this.invulnTimer <= 0) {
+        this.sandalHitChecked = true;
+        this.sandalMesh.visible = false;
+        this.sandalState = 'idle';
+        this.sandalCooldown = 8.5 + Math.random() * 4.5;
+
+        if (this.powerUpTimers.pickle > 0) {
+          this.emitParticles(this.playerX, 1.15, 0, 14, 4.0, 3.8, 10, 0.9, COLOR_SPICE, COLOR_GOLD);
+          this.sound.playShieldBreak();
+          return;
+        }
+        if (this.powerUpTimers.shield > 0) {
+          this.powerUpTimers.shield = 0;
+          this.invulnTimer = 0.7;
+          this.sound.playShieldBreak();
+          this.emitParticles(this.playerX, 1.15, 0, 22, 5.2, 4.5, 12, 0.95, COLOR_FEATHER, COLOR_GOLD, 0.85, true);
+          this.showPickupBanner('কুশন ঢাল স্যান্ডেল ঠেকিয়েছে!');
+          return;
+        }
+        // Cartoon sandal hit ONLY makes Farhan stumble — never unfair instant game over!
+        this.shakeIntensity = Math.max(this.shakeIntensity, 0.58);
+        this.fovBoost = -2.2;
+        this.squashY = 0.8;
+        this.invulnTimer = 1.25;
+        this.stumbleSlowTimer = 0.55;
+        this.ammuDangerActive = true;
+        this.ammuCloseTimer = Math.max(this.ammuCloseTimer, 8.0);
+        this.emitParticles(this.playerX, 1.2, 0, 20, 4.2, 4.2, 8, 0.9, COLOR_GOLD, COLOR_CRIMSON, 0.65);
+        this.sound.playStumble();
+        this.sound.playAmmuStartWhenClose();
+        this.showPickupBanner('ওরে! আম্মুর স্যান্ডেলে হোঁচট!');
+        return;
+      }
+    }
+
+    if (this.sandalZ < -16) {
+      this.sandalMesh.visible = false;
+      this.sandalState = 'idle';
+      this.sandalCooldown = 8.0 + Math.random() * 4.5;
+    }
   }
 
   private onParcelCollected(x: number, y: number, z: number): void {
@@ -2067,7 +2315,7 @@ export class GhatRunnerEngine {
     } else {
       const pan = THREE.MathUtils.clamp((x - this.playerX) * 0.25, -0.5, 0.5);
       this.sound.playParcelCollect(this.streak, pan);
-      this.emitParticles(x, y, z, 8, 3.0, 2.8, 10, 0.72, COLOR_GOLD, COLOR_WATER_WHITE, 0.45);
+      this.emitParticles(x, y, z, 11, 3.5, 3.2, 9, 0.78, COLOR_GOLD, COLOR_WATER_WHITE, 0.5);
     }
     this.checkMissions();
   }
@@ -2075,27 +2323,29 @@ export class GhatRunnerEngine {
   private onPowerUpCollected(type: PowerUpType, x: number, y: number, z: number): void {
     this.powerUpTimers[type] = GAME_CONSTANTS.POWERUP_DURATIONS[type];
     this.missionStats.powerupsTotal++;
-    this.fovBoost = Math.max(this.fovBoost, 3.6);
+    this.fovBoost = Math.max(this.fovBoost, type === 'pickle' ? 4.8 : 3.6);
     this.sound.playPowerUp();
     this.emitParticles(
       x,
       y,
       z,
-      18,
-      4.5,
-      4.4,
+      20,
+      4.8,
+      4.6,
       8,
       0.95,
-      type === 'shield' ? COLOR_BAMBOO : COLOR_GOLD,
-      COLOR_WATER,
-      0.65,
+      type === 'shield' ? COLOR_FEATHER : type === 'pickle' ? COLOR_SPICE : COLOR_GOLD,
+      COLOR_WATER_WHITE,
+      0.68,
     );
     this.showPickupBanner(
       type === 'umbrella'
         ? 'ছাতা চালু — ভেসে নামো'
         : type === 'magnet'
           ? 'চুম্বক চালু!'
-          : 'বাঁশের ঢাল প্রস্তুত!',
+          : type === 'pickle'
+            ? 'আচার স্পিড বুস্ট!'
+            : 'কুশন ঢাল প্রস্তুত!',
     );
     this.checkMissions();
   }
@@ -2228,6 +2478,21 @@ export class GhatRunnerEngine {
         const room = this.currentRoomKind();
         const onRug = room === 'living' && Math.abs(this.playerX) < 1.15;
         this.sound.playFootstep(room, onRug);
+        // Subtle dust puffs under running feet (extra lively on courtyard/veranda)
+        const puffCount = room === 'courtyard' ? 5 : room === 'veranda' ? 4 : 2;
+        this.emitParticles(
+          this.playerX + (halfCycle % 2 === 0 ? -0.14 : 0.14),
+          0.06,
+          0.22,
+          puffCount,
+          1.35,
+          1.4,
+          6.0,
+          room === 'courtyard' ? 0.62 : 0.48,
+          COLOR_DUST,
+          undefined,
+          0.42,
+        );
       }
     }
   }
@@ -2275,8 +2540,14 @@ export class GhatRunnerEngine {
     this.ammu.legR.rotation.x = -sw * 0.62;
     this.ammu.armL.rotation.x = -sw * 0.72;
     this.ammu.forearmL.rotation.x = -0.65;
-    this.ammu.armR.rotation.x = -2.15 + Math.sin(elapsed * 12.0) * 0.22;
-    this.ammu.forearmR.rotation.x = -0.35 + Math.cos(elapsed * 12.0) * 0.18;
+    if (this.sandalWindupTimer > 0) {
+      // Comic sandal-throw windup raise!
+      this.ammu.armR.rotation.x = -2.85 + Math.sin(elapsed * 24.0) * 0.28;
+      this.ammu.forearmR.rotation.x = -0.6;
+    } else {
+      this.ammu.armR.rotation.x = -2.15 + Math.sin(elapsed * 12.0) * 0.22;
+      this.ammu.forearmR.rotation.x = -0.35 + Math.cos(elapsed * 12.0) * 0.18;
+    }
 
     // 3-segment secondary wave cloth physics on Ammu's flowing maroon-and-gold hijab tail!
     const palluLagX = THREE.MathUtils.clamp(-this.ammuVx * 0.065, -0.52, 0.52);
@@ -2306,7 +2577,7 @@ export class GhatRunnerEngine {
     const isPortrait = aspect < 1.0;
     const portraitBoost = isPortrait ? THREE.MathUtils.clamp(1.0 - aspect, 0, 0.58) : 0;
 
-    if (!this.introShoutPlayed && t >= 0.08) {
+    if (!this.introShoutPlayed && t >= 0.04) {
       this.introShoutPlayed = true;
       this.sound.playChaseStart();
     }
@@ -2705,6 +2976,9 @@ export class GhatRunnerEngine {
 
   private finishGame(): void {
     this.phase = 'gameover';
+    this.sandalState = 'idle';
+    this.sandalWarningMesh.visible = false;
+    this.sandalMesh.visible = false;
     this.sound.playCaughtScold();
     for (const obs of this.activeObstacles) {
       if (obs.z > -3.5 && obs.z < 6.5) obs.mesh.visible = false;
@@ -2728,7 +3002,7 @@ export class GhatRunnerEngine {
 
   private emitHud(): void {
     const activePowerUps: ActivePowerUpState[] = [];
-    for (const type of ['umbrella', 'magnet', 'shield'] as PowerUpType[]) {
+    for (const type of ['shield', 'pickle', 'magnet', 'umbrella'] as PowerUpType[]) {
       const rem = this.powerUpTimers[type];
       if (rem > 0) {
         activePowerUps.push({ type, remaining: rem, duration: GAME_CONSTANTS.POWERUP_DURATIONS[type] });
@@ -2743,13 +3017,13 @@ export class GhatRunnerEngine {
     }
 
     let speechBubble: HudSnapshot['speechBubble'] = null;
-    if (this.phase === 'intro' && this.introTimer >= 0.05 && this.introTimer <= 1.18) {
+    if (this.phase === 'intro' && this.introTimer >= 0.04 && this.introTimer <= 1.24) {
       _vec3.set(this.ammuX, 2.38, this.ammuZ);
       _vec3.project(this.camera);
       speechBubble = {
         visible: true,
-        text: 'ফারহান!',
-        xPct: THREE.MathUtils.clamp((_vec3.x * 0.5 + 0.5) * 100, 18, 82),
+        text: 'দাঁড়াও বলছি!',
+        xPct: THREE.MathUtils.clamp((_vec3.x * 0.5 + 0.5) * 100, 22, 78),
         yPct: THREE.MathUtils.clamp((-_vec3.y * 0.5 + 0.5) * 100, 14, 52),
       };
     }
@@ -2789,6 +3063,7 @@ export class GhatRunnerEngine {
       ammuDangerPct: this.ammuDangerActive
         ? THREE.MathUtils.clamp(this.ammuCloseTimer / 10.0, 0, 1)
         : 0,
+      sandalWarningLane: this.sandalState === 'warning' ? this.sandalLane : null,
       quality: this.userQuality,
       activeQuality: this.activeQuality,
       autoQuality: this.autoQuality,

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Check,
+  Flame,
   Magnet,
   Package,
   Pause,
@@ -53,6 +54,10 @@ function formatReason(reason: DeathReason | null): string {
       return 'আলমারিতে ধাক্কা!';
     case 'fridge':
       return 'ফ্রিজে ধাক্কা!';
+    case 'cooking_pot':
+      return 'রান্নার হাঁড়িতে ধাক্কা!';
+    case 'chicken':
+      return 'উঠানের মুরগিতে ধাক্কা!';
     default:
       return 'আম্মুর হাতে ধরা পড়েছ!';
   }
@@ -71,13 +76,23 @@ function PowerUpIcon({ type }: { type: PowerUpType }) {
   if (type === 'magnet') {
     return <Magnet className="h-4 w-4 text-[#f57c56]" aria-hidden="true" />;
   }
+  if (type === 'pickle') {
+    return <Flame className="h-4 w-4 text-[#ff9436]" aria-hidden="true" />;
+  }
   return <Shield className="h-4 w-4 text-[#8be067]" aria-hidden="true" />;
 }
 
 function powerUpLabel(type: PowerUpType): string {
   if (type === 'umbrella') return 'ছাতা';
   if (type === 'magnet') return 'চুম্বক';
-  return 'ঢাল';
+  if (type === 'pickle') return 'আচার বুস্ট';
+  return 'কুশন ঢাল';
+}
+
+function sandalLaneLabel(lane: number): string {
+  if (lane === 0) return 'বাম';
+  if (lane === 2) return 'ডান';
+  return 'মাঝ';
 }
 
 export function GameHud({
@@ -326,7 +341,9 @@ export function GameHud({
                                   ? 'bg-[#8be067]'
                                   : p.type === 'magnet'
                                     ? 'bg-[#f57c56]'
-                                    : 'bg-[#ffcf54]'
+                                    : p.type === 'pickle'
+                                      ? 'bg-[#ff9436]'
+                                      : 'bg-[#ffcf54]'
                               }`}
                               style={{ width: `${pct}%` }}
                             />
@@ -362,8 +379,14 @@ export function GameHud({
             </div>
           </div>
 
-          {/* Bottom Perimeter: Mobile Toast, Tutorial prompt & Mobile Active Power-Ups */}
+          {/* Bottom Perimeter: Sandal Warning, Mobile Toast, Tutorial prompt & Mobile Active Power-Ups */}
           <div className="hud-safe-bottom flex flex-col items-center gap-2">
+            {hud.sandalWarningLane !== null && (
+              <div className="animate-pulse max-w-full whitespace-nowrap rounded-xl border-2 border-[#ff5a47] bg-[#2a100c]/92 px-4 py-1.5 text-center text-xs font-bold leading-snug text-[#ffd275] shadow-[0_8px_24px_rgba(255,70,50,0.4)] sm:text-sm">
+                স্যান্ডেল আসছে ({sandalLaneLabel(hud.sandalWarningLane)}) · পাশ বদলাও বা স্লাইড করো!
+              </div>
+            )}
+
             {hud.pickupBanner && (
               <div
                 key={`m-${hud.pickupBannerKey}`}
@@ -381,18 +404,37 @@ export function GameHud({
 
             {hud.activePowerUps.length > 0 && (
               <div className="flex sm:hidden flex-wrap items-center justify-center gap-2">
-                {hud.activePowerUps.map((p) => (
-                  <div
-                    key={p.type}
-                    className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#fdf3e3]/20 bg-[#1e1510]/86 px-2.5 py-1 text-xs font-medium leading-snug text-[#fff6e6]"
-                  >
-                    <PowerUpIcon type={p.type} />
-                    <span>{powerUpLabel(p.type)}</span>
-                    <span className="font-mono-num text-[#fdf3e3]/75">
-                      {Math.ceil(p.remaining)} সে.
-                    </span>
-                  </div>
-                ))}
+                {hud.activePowerUps.map((p) => {
+                  const pct = Math.max(0, Math.min(100, (p.remaining / p.duration) * 100));
+                  return (
+                    <div
+                      key={p.type}
+                      className="flex min-w-[104px] shrink-0 flex-col gap-1 whitespace-nowrap rounded-lg border border-[#fdf3e3]/20 bg-[#1e1510]/88 px-2.5 py-1.5 text-xs font-medium leading-snug text-[#fff6e6]"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <PowerUpIcon type={p.type} />
+                        <span>{powerUpLabel(p.type)}</span>
+                        <span className="ml-auto font-mono-num text-[#fdf3e3]/80">
+                          {Math.ceil(p.remaining)} সে.
+                        </span>
+                      </div>
+                      <div className="h-1 w-full overflow-hidden rounded-full bg-[#fdf3e3]/15">
+                        <div
+                          className={`h-full ${
+                            p.type === 'shield'
+                              ? 'bg-[#8be067]'
+                              : p.type === 'magnet'
+                                ? 'bg-[#f57c56]'
+                                : p.type === 'pickle'
+                                  ? 'bg-[#ff9436]'
+                                  : 'bg-[#ffcf54]'
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

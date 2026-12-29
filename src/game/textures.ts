@@ -10,6 +10,7 @@ export interface MaterialLibrary {
   floorKitchen: THREE.MeshPhysicalMaterial;
   floorBedroom: THREE.MeshStandardMaterial;
   floorVeranda: THREE.MeshPhysicalMaterial;
+  floorCourtyard: THREE.MeshStandardMaterial;
 
   // Wall & ceiling materials
   wallLiving: THREE.MeshStandardMaterial;
@@ -17,6 +18,7 @@ export interface MaterialLibrary {
   wallKitchen: THREE.MeshStandardMaterial;
   wallBedroom: THREE.MeshStandardMaterial;
   wallVeranda: THREE.MeshStandardMaterial;
+  wallCourtyard: THREE.MeshStandardMaterial;
   wallTrimTeak: THREE.MeshStandardMaterial;
   wallBaseboard: THREE.MeshStandardMaterial;
   ceilingWhite: THREE.MeshStandardMaterial;
@@ -63,6 +65,16 @@ export interface MaterialLibrary {
   magnetRed: THREE.MeshStandardMaterial;
   shieldAura: THREE.MeshStandardMaterial;
   magnetAura: THREE.MeshBasicMaterial;
+  cushionFabric: THREE.MeshStandardMaterial;
+  pickleJar: THREE.MeshPhysicalMaterial;
+  pickleLid: THREE.MeshStandardMaterial;
+  pickleAura: THREE.MeshBasicMaterial;
+  sandalWarningMat: THREE.MeshBasicMaterial;
+  potClay: THREE.MeshStandardMaterial;
+  potSteel: THREE.MeshStandardMaterial;
+  chickenWhite: THREE.MeshStandardMaterial;
+  chickenComb: THREE.MeshStandardMaterial;
+  chickenBeak: THREE.MeshStandardMaterial;
   kitchenBacksplash: THREE.MeshStandardMaterial;
   frameArtA: THREE.MeshStandardMaterial;
   frameArtB: THREE.MeshStandardMaterial;
@@ -320,6 +332,58 @@ function createRedOxideTextures(anisotropy: number): {
     map: configTex(c, anisotropy, true, 2.2, 4.2),
     bump: configTex(b, anisotropy, false, 2.2, 4.2),
     rough: configTex(r, anisotropy, false, 2.2, 4.2),
+  };
+}
+
+function createCourtyardTextures(anisotropy: number): {
+  map: THREE.CanvasTexture;
+  bump: THREE.CanvasTexture;
+} {
+  const [c, ctx] = makeCanvas(512, 512);
+  const [b, bctx] = makeCanvas(512, 512);
+
+  // Sunlit packed earth base with warm sandy tones
+  ctx.fillStyle = '#c89b6b';
+  ctx.fillRect(0, 0, 512, 512);
+  bctx.fillStyle = '#909090';
+  bctx.fillRect(0, 0, 512, 512);
+
+  // Herringbone-inspired rustic terracotta brick rows
+  const brickW = 84;
+  const brickH = 42;
+  let seed = 707;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let row = 0; row * brickH < 512; row++) {
+    const y = row * brickH;
+    const xOff = (row % 2) * (brickW / 2);
+    for (let x = -brickW; x < 512 + brickW; x += brickW) {
+      const shade = rand();
+      ctx.fillStyle =
+        shade < 0.35 ? '#b96945' : shade < 0.7 ? '#c97a52' : '#a85a3a';
+      ctx.fillRect(x + xOff + 3, y + 3, brickW - 6, brickH - 6);
+      bctx.fillStyle = '#dcdcdc';
+      bctx.fillRect(x + xOff + 3, y + 3, brickW - 6, brickH - 6);
+      // Subtle sunlit dust flecks
+      if (rand() > 0.55) {
+        ctx.fillStyle = 'rgba(240, 210, 165, 0.25)';
+        ctx.fillRect(x + xOff + 8 + rand() * 30, y + 8 + rand() * 14, 14, 8);
+      }
+      // Tiny green moss/grass tuft peeking in seams
+      if (rand() > 0.78) {
+        ctx.fillStyle = 'rgba(84, 128, 56, 0.65)';
+        ctx.beginPath();
+        ctx.arc(x + xOff + 3, y + 3 + rand() * 20, 4 + rand() * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  return {
+    map: configTex(c, anisotropy, true, 2.8, 4.6),
+    bump: configTex(b, anisotropy, false, 2.8, 4.6),
   };
 }
 
@@ -1023,6 +1087,10 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
   trackTex(redOxide.bump);
   trackTex(redOxide.rough);
 
+  const courtyard = createCourtyardTextures(maxAniso);
+  trackTex(courtyard.map);
+  trackTex(courtyard.bump);
+
   const teak = createWoodPlankTextures('#8f5932', '#472812', '#2c1709', 8, maxAniso, 2, 3);
   trackTex(teak.map);
   trackTex(teak.bump);
@@ -1111,6 +1179,15 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
       clearcoatRoughness: 0.22,
     }),
   );
+  const floorCourtyard = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: courtyard.map,
+      bumpMap: courtyard.bump,
+      bumpScale: 0.028,
+      roughness: 0.86,
+      metalness: 0.02,
+    }),
+  );
 
   // Wall materials tailored to each Bangladeshi home room
   const wallLiving = trackMat(
@@ -1145,6 +1222,13 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
     new THREE.MeshStandardMaterial({
       map: trackTex(createPlasterWallTexture('#f4dfc2', '#c76c4e', '#753927', maxAniso)),
       roughness: 0.88,
+      metalness: 0.0,
+    }),
+  );
+  const wallCourtyard = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: trackTex(createPlasterWallTexture('#f2e3c8', '#b86c48', '#8c4c2f', maxAniso)),
+      roughness: 0.92,
       metalness: 0.0,
     }),
   );
@@ -1453,6 +1537,88 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
       side: THREE.DoubleSide,
     }),
   );
+  const cushionFabric = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xd9485a,
+      roughness: 0.82,
+      metalness: 0.04,
+      emissive: 0x45121a,
+      emissiveIntensity: 0.25,
+    }),
+  );
+  const pickleJar = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xd98a1c,
+      roughness: 0.16,
+      metalness: 0.06,
+      clearcoat: 0.9,
+      emissive: 0x6b3a04,
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0.92,
+    }),
+  );
+  const pickleLid = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xc92838,
+      roughness: 0.42,
+      metalness: 0.18,
+    }),
+  );
+  const pickleAura = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xff8c2b,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const sandalWarningMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xff4936,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    }),
+  );
+  const potClay = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xa64b2e,
+      roughness: 0.78,
+      metalness: 0.04,
+    }),
+  );
+  const potSteel = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xc8d2da,
+      roughness: 0.24,
+      metalness: 0.84,
+      envMapIntensity: 1.3,
+    }),
+  );
+  const chickenWhite = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xfff5e0,
+      roughness: 0.88,
+      metalness: 0.0,
+    }),
+  );
+  const chickenComb = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xd92c2c,
+      roughness: 0.52,
+    }),
+  );
+  const chickenBeak = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf2a826,
+      roughness: 0.45,
+    }),
+  );
   const kitchenBacksplash = trackMat(
     new THREE.MeshStandardMaterial({ map: backsplashTex, roughness: 0.35, metalness: 0.04 }),
   );
@@ -1548,11 +1714,13 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
     floorKitchen,
     floorBedroom,
     floorVeranda,
+    floorCourtyard,
     wallLiving,
     wallDining,
     wallKitchen,
     wallBedroom,
     wallVeranda,
+    wallCourtyard,
     wallTrimTeak,
     wallBaseboard,
     ceilingWhite,
@@ -1597,6 +1765,16 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
     magnetRed,
     shieldAura,
     magnetAura,
+    cushionFabric,
+    pickleJar,
+    pickleLid,
+    pickleAura,
+    sandalWarningMat,
+    potClay,
+    potSteel,
+    chickenWhite,
+    chickenComb,
+    chickenBeak,
     kitchenBacksplash,
     frameArtA,
     frameArtB,

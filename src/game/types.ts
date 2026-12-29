@@ -1,8 +1,8 @@
 export type GamePhase = 'title' | 'intro' | 'playing' | 'paused' | 'gameover';
 
-export type PowerUpType = 'umbrella' | 'magnet' | 'shield';
+export type PowerUpType = 'umbrella' | 'magnet' | 'shield' | 'pickle';
 
-export type RoomKind = 'living' | 'dining' | 'kitchen' | 'bedroom' | 'veranda';
+export type RoomKind = 'living' | 'dining' | 'kitchen' | 'bedroom' | 'veranda' | 'courtyard';
 
 export const ROOM_LABELS: Record<RoomKind, string> = {
   living: 'বসার ঘর',
@@ -10,6 +10,7 @@ export const ROOM_LABELS: Record<RoomKind, string> = {
   kitchen: 'রান্নাঘর',
   bedroom: 'শোবার ঘর',
   veranda: 'বারান্দা',
+  courtyard: 'উঠান',
 };
 
 export type ObstacleKind =
@@ -18,7 +19,9 @@ export type ObstacleKind =
   | 'clothesline'
   | 'curtain'
   | 'almirah'
-  | 'fridge';
+  | 'fridge'
+  | 'cooking_pot'
+  | 'chicken';
 
 export type DeathReason = 'spill' | ObstacleKind;
 
@@ -89,6 +92,7 @@ export type MissionMetric =
   | 'parcels_total'
   | 'gaps_total'
   | 'nets_total'
+  | 'slides_total'
   | 'powerups_total'
   | 'distance_run'
   | 'streak_best';
@@ -102,13 +106,14 @@ export interface MissionDef {
 }
 
 export const MISSION_DEFS: readonly MissionDef[] = [
-  { id: 'm_parcels_30', label: '৩০টি পার্সেল জমাও', metric: 'parcels_total', target: 30, reward: 40 },
+  { id: 'm_parcels_30', label: '৩০টি কয়েন জমাও', metric: 'parcels_total', target: 30, reward: 40 },
+  { id: 'm_slides_10', label: '১০ বার স্লাইড করো', metric: 'slides_total', target: 10, reward: 45 },
   { id: 'm_gaps_10', label: '১০টি পানির দাগ লাফিয়ে পার হও', metric: 'gaps_total', target: 10, reward: 50 },
   { id: 'm_nets_10', label: '১০টি পর্দার নিচ দিয়ে স্লাইড করো', metric: 'nets_total', target: 10, reward: 45 },
   { id: 'm_dist_350', label: 'ঘরে ৩৫০ মি. দৌড়াও', metric: 'distance_run', target: 350, reward: 45 },
   { id: 'm_streak_12', label: '১২ কম্বো অর্জন করো', metric: 'streak_best', target: 12, reward: 50 },
   { id: 'm_powerups_6', label: '৬টি পাওয়ার-আপ নাও', metric: 'powerups_total', target: 6, reward: 60 },
-  { id: 'm_parcels_100', label: '১০০টি পার্সেল জমাও', metric: 'parcels_total', target: 100, reward: 80 },
+  { id: 'm_parcels_100', label: '১০০টি কয়েন জমাও', metric: 'parcels_total', target: 100, reward: 80 },
   { id: 'm_gaps_25', label: '২৫টি পানির দাগ লাফিয়ে পার হও', metric: 'gaps_total', target: 25, reward: 90 },
   { id: 'm_dist_800', label: 'ঘরে ৮০০ মি. দৌড়াও', metric: 'distance_run', target: 800, reward: 95 },
 ] as const;
@@ -126,6 +131,7 @@ export interface MissionStats {
   parcelsTotal: number;
   gapsTotal: number;
   netsTotal: number;
+  slidesTotal: number;
   powerupsTotal: number;
   bestRunDistance: number;
   bestStreak: number;
@@ -173,6 +179,7 @@ export interface HudSnapshot {
   speechBubble: SpeechBubbleState | null;
   ammuClose: boolean;
   ammuDangerPct: number;
+  sandalWarningLane: number | null;
   quality: QualityLevel;
   activeQuality: QualityLevel;
   autoQuality: boolean;
@@ -224,6 +231,7 @@ export const GAME_CONSTANTS = {
     umbrella: 9.0,
     magnet: 10.0,
     shield: 16.0,
+    pickle: 6.5,
   } as const,
 
   MAGNET_RADIUS: 6.4,
